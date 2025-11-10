@@ -17,7 +17,15 @@ export default function EditStatusModal({
 }: EditStatusModalProps) {
   const [selectedStatus, setSelectedStatus] = useState(currentStatus);
 
-  if (!isOpen) return null; // hide modal if not open
+  if (!isOpen) return null;
+
+  const statusBaseClasses = "cursor-pointer rounded-full p-0.5 border-2 border-transparent transition-all duration-150";
+  const activeClasses = "ring-2 ring-brand-500/50 dark:ring-brand-400/50 border-brand-500/50";
+
+  const handleSaveAndClose = () => {
+    onSave(selectedStatus);
+    onClose();
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
@@ -30,10 +38,11 @@ export default function EditStatusModal({
         </p>
 
         <div className="flex gap-4 mb-6">
+
+          {/* Pending Status */}
           <div
-            className={`cursor-pointer ${
-              selectedStatus === "Pending" ? "" : ""
-            }`}
+            className={`${statusBaseClasses} ${selectedStatus === "Pending" ? activeClasses : ""
+              }`}
             onClick={() => setSelectedStatus("Pending")}
           >
             <Badge variant="solid" color="primary">
@@ -41,28 +50,26 @@ export default function EditStatusModal({
             </Badge>
           </div>
 
+          {/* Success Status */}
           <div
-            className={`cursor-pointer ${
-              selectedStatus === "Success" ? "" : ""
-            }`}
+            className={`${statusBaseClasses} ${selectedStatus === "Success" ? activeClasses : ""
+              }`}
             onClick={() => setSelectedStatus("Success")}
           >
             <Badge variant="solid" color="success">
-              {" "}
-              Success{" "}
-            </Badge>{" "}
+              Success
+            </Badge>
           </div>
 
+          {/* Failed Status */}
           <div
-            className={`cursor-pointer ${
-              selectedStatus === "Failed" ? "" : ""
-            }`}
+            className={`${statusBaseClasses} ${selectedStatus === "Failed" ? activeClasses : ""
+              }`}
             onClick={() => setSelectedStatus("Failed")}
           >
             <Badge variant="solid" color="error">
-              {" "}
-              Failed{" "}
-            </Badge>{" "}
+              Failed
+            </Badge>
           </div>
         </div>
 
@@ -71,10 +78,8 @@ export default function EditStatusModal({
             Cancel
           </Button>
           <Button
-            onClick={() => {
-              onSave(selectedStatus);
-              onClose();
-            }}
+            onClick={handleSaveAndClose}
+            disabled={selectedStatus === currentStatus}
           >
             Save
           </Button>

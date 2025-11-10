@@ -1,6 +1,7 @@
-// BasicTableOne.tsx
+import { useState, useEffect } from "react";
+import { collection, getDocs, doc, updateDoc } from "firebase/firestore";
+import { db } from "../../../../firebase";
 
-import { useState } from "react";
 import {
   Table,
   TableBody,
@@ -10,12 +11,27 @@ import {
 } from "../../ui/table";
 import Badge from "../../ui/badge/Badge";
 import Button from "../../ui/button/Button";
-import EditStatusModal from "../../tables/BasicTables/UserInfoModal";
+
+import EditStatusModal from "../../tables/BasicTables/EditStatusModal";
 import UserInfoModal from "../../tables/BasicTables/UserInfoModal";
 
+const calculateAge = (birthDateString: string): number => {
+  if (!birthDateString) return 0;
+  const today = new Date();
+  const birthDate = new Date(birthDateString);
+  if (isNaN(birthDate.getTime())) return 0;
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDifference = today.getMonth() - birthDate.getMonth();
+  if (monthDifference < 0 || (monthDifference === 0 && today.getDate() < birthDate.getDate())) {
+    age--;
+  }
+  return age;
+};
+
 interface Order {
-  id: number;
+  id: string;
   user: {
+    // ⭐ ADDED: profileImageUrl is the source for the image
     image: string;
     name: string;
     role: string;
@@ -23,194 +39,214 @@ interface Order {
   phone: string;
   email: string;
   status: string;
-  // **UPDATED**
   age: number;
+  birthDate: string;
   gender: string;
   address: string;
 }
 
-export default function BasicTableOne() {
-  // Make tableData stateful
-  const [tableData, setTableData] = useState<Order[]>([
-    {
-      id: 1,
-      user: {
-        image: "/images/applicants/applicant-1.jpg",
-        name: "Nishia Pinlac",
-        role: "Developer",
-      },
-      phone: "09999999999",
-      email: "pinlacnishia@gmail.com",
-      status: "Pending",
-      // **UPDATED DATA**
-      age: 24,
-      gender: "Female",
-      address: "123 Main St, New York, USA",
-    },
-  ]);
+export default function ApplicantsInfo() {
+  const [tableData, setTableData] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  // Inside BasicTableOne.tsx component:
-
-  const [openStatusModal, setOpenStatusModal] = useState(false); // Renamed the old 'open'
-  const [openInfoModal, setOpenInfoModal] = useState(false); // New state for info modal
+  const [openStatusModal, setOpenStatusModal] = useState(false);
+  const [openInfoModal, setOpenInfoModal] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState("");
+
+  useEffect(() => {
+    const fetchAccounts = async () => {
+      setLoading(true);
+      setFetchError(null);
+      try {
+        const accountsCollectionRef = collection(db, "accounts");
+        const querySnapshot = await getDocs(accountsCollectionRef);
+
+        const fetchedData: Order[] = querySnapshot.docs.map(doc => {
+          const data = doc.data();
+
+          const fullAddress = data.address
+            ? `${data.address.street || ''}, ${data.address.city || ''}, ${data.address.zip || ''}, ${data.address.country || ''}`.replace(/,\s*,/g, ', ').replace(/^,\s*/, '').replace(/,\s*$/, '')
+            : 'N/A';
+
+          const userAge = calculateAge(data.birthDate);
+
+          const imageUrl = data.profileImageUrl || '/images/applicants/default-user.jpg';
+
+          return {
+            id: doc.id,
+            user: {
+              name: `${data.firstName || ''} ${data.lastName || ''}`,
+              role: data.role || 'Applicant',
+              // ⭐ ACTION 2: Use the fetched URL for the image source
+              image: imageUrl,
+            },
+            phone: data.phone || 'N/A',
+            email: data.email || 'N/A',
+            status: data.status || 'Pending',
+            age: userAge,
+            birthDate: data.birthDate || '',
+            gender: data.gender || 'N/A',
+            address: fullAddress,
+          };
+        });
+
+        setTableData(fetchedData);
+      } catch (err) {
+        console.error("Error fetching data:", err);
+        setFetchError("Failed to load user data from Firebase. Check console for details and security rules.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAccounts();
+  }, []);
 
   const handleEditClick = (order: Order) => {
     setSelectedOrder(order);
     setSelectedStatus(order.status);
-    setOpenStatusModal(true); // Updated
+    setOpenStatusModal(true);
   };
 
-  // 👈 New handler to open the info modal
   const handleUserInfoClick = (order: Order) => {
     setSelectedOrder(order);
     setOpenInfoModal(true);
   };
 
-  const handleSave = (newStatus: string) => {
+  const handleSave = async (newStatus: string) => {
     if (!selectedOrder) return;
 
-    const updated = tableData.map((o) =>
-      o.id === selectedOrder.id ? { ...o, status: newStatus } : o
-    );
+    try {
+      const userDocRef = doc(db, "accounts", selectedOrder.id);
+      await updateDoc(userDocRef, {
+        status: newStatus,
+      });
 
-    setTableData(updated);
-    setOpenStatusModal(false); // Updated
+      const updated = tableData.map((o) =>
+        o.id === selectedOrder.id ? { ...o, status: newStatus } : o
+      );
+      setTableData(updated);
+
+    } catch (error) {
+      console.error("Failed to update status in Firestore:", error);
+      setFetchError("Failed to save status. Check console for error details.");
+    } finally {
+      setOpenStatusModal(false);
+    }
   };
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
       <div className="max-w-full overflow-x-auto">
-        <Table>
-          <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-            <TableRow>
-              {/* ... (Existing Table Headers) ... */}
-              <TableCell
-                isHeader
-                className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400"
-              >
-                User
-              </TableCell>
-              <TableCell
-                isHeader
-                className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400"
-              >
-                Phone
-              </TableCell>
-              <TableCell
-                isHeader
-                className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400"
-              >
-                Email
-              </TableCell>
-              <TableCell
-                isHeader
-                className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400"
-              >
-                Status
-              </TableCell>
 
-              <TableCell
-                isHeader
-                className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400"
-              >
-                Edit Status
-              </TableCell>
-              <TableCell
-                isHeader
-                className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400"
-              >
-                View Info
-              </TableCell>
-            </TableRow>
-          </TableHeader>
+        {loading && (
+          <div className="p-4 text-center text-gray-500">Loading user data...</div>
+        )}
 
-          <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-            {tableData.map((order) => (
-              <TableRow key={order.id}>
-                <TableCell className="px-5 py-4 sm:px-6 text-start">
-                  {/* ... (User info display) ... */}
-                  {/* 👈 Added an onClick handler to the User cell */}
-                  <div
-                    className="flex items-center gap-3 cursor-pointer hover:opacity-80"
-                    onClick={() => handleUserInfoClick(order)}
-                  >
-                    <div className="w-10 h-10 overflow-hidden rounded-full">
-                      <img
-                        width={40}
-                        height={40}
-                        src={order.user.image}
-                        alt={order.user.name}
-                      />
-                    </div>
-                    <div>
-                      <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
-                        {order.user.name}
-                      </span>
-                      <span className="block text-gray-500 text-theme-xs dark:text-gray-400">
-                        {order.user.role}
-                      </span>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-gray-500 text-start text-theme-sm dark:text-gray-400">
-                  {order.phone}
-                </TableCell>
-                <TableCell className="px-4 py-3 text-gray-500 text-theme-sm dark:text-gray-400">
-                  {order.email}
-                </TableCell>
-                <TableCell className="px-4 py-3 text-gray-500 text-start text-theme-sm dark:text-gray-400">
-                  <Badge
-                    size="sm"
-                    color={
-                      order.status === "Success"
-                        ? "success"
-                        : order.status === "Pending"
-                        ? "primary"
-                        : order.status === "Failed"
-                        ? "error"
-                        : "error"
-                    }
-                  >
-                    {order.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-start">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleEditClick(order)}
-                  >
-                    Edit
-                  </Button>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-start">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleUserInfoClick(order)}
-                  >
-                    View Info
-                  </Button>
-                </TableCell>
+        {fetchError && (
+          <div className="p-4 text-center text-error-500 border border-error-500 bg-red-50">{fetchError}</div>
+        )}
+
+        {!loading && !fetchError && tableData.length > 0 && (
+          <Table>
+            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+              <TableRow>
+                <TableCell isHeader className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400">User</TableCell>
+                <TableCell isHeader className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400">Phone</TableCell>
+                <TableCell isHeader className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400">Email</TableCell>
+                <TableCell isHeader className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400">Status</TableCell>
+                <TableCell isHeader className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400">Edit Status</TableCell>
+                <TableCell isHeader className="px-5 py-3 text-gray-500 text-start text-theme-xs dark:text-gray-400">View Info</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+
+            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+              {tableData.map((order) => (
+                <TableRow key={order.id}>
+                  <TableCell className="px-5 py-4 sm:px-6 text-start">
+                    <div
+                      className="flex items-center gap-3 cursor-pointer hover:opacity-80"
+                      onClick={() => handleUserInfoClick(order)}
+                    >
+                      <div className="w-10 h-10 overflow-hidden rounded-full">
+                        <img
+                          width={40}
+                          height={40}
+                          // ⭐ ACTION 3: Use the fetched URL as the image source
+                          src={order.user.image}
+                          alt={order.user.name}
+                        />
+                      </div>
+                      <div>
+                        <span className="block font-medium text-gray-800 text-theme-sm dark:text-white/90">
+                          {order.user.name}
+                        </span>
+                        <span className="block text-gray-500 text-theme-xs dark:text-gray-400">
+                          {order.user.role}
+                        </span>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                    {order.phone}
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-gray-500 text-theme-sm dark:text-gray-400">
+                    {order.email}
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-gray-500 text-start text-theme-sm dark:text-gray-400">
+                    <Badge
+                      size="sm"
+                      color={
+                        order.status === "Success"
+                          ? "success"
+                          : order.status === "Pending"
+                            ? "primary"
+                            : order.status === "Failed"
+                              ? "error"
+                              : "gray"
+                      }
+                    >
+                      {order.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-start">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleEditClick(order)}
+                    >
+                      Edit
+                    </Button>
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-start">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleUserInfoClick(order)}
+                    >
+                      View Info
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </div>
 
       <EditStatusModal
-        isOpen={openStatusModal} // <-- Correct state: opened by Edit button
+        isOpen={openStatusModal}
         onClose={() => setOpenStatusModal(false)}
-        currentStatus={selectedStatus} // <-- Props specific to status
-        onSave={handleSave} // <-- Props specific to status
+        currentStatus={selectedStatus}
+        onSave={handleSave}
       />
-      {/* 2. User Info Modal (This must use the selectedOrder object) */}
+
       <UserInfoModal
-        isOpen={openInfoModal} // <-- Correct state: opened by User/View Info click
+        isOpen={openInfoModal}
         onClose={() => setOpenInfoModal(false)}
-        order={selectedOrder} // <-- Prop specific to user info
+        order={selectedOrder}
       />
     </div>
   );
